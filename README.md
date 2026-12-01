@@ -80,6 +80,20 @@ in production.
 Free-tier note: Upstash free caps at 10k commands/day. Polling is adaptive
 (5s at ≤20 players, up to 45s above 200) to stretch that budget.
 
+## Usage stats
+
+The game counts usage in the same Redis store (`kmg:stats:plays`,
+`kmg:stats:finishes`, `kmg:stats:rooms`):
+
+- **plays** — a new player joining a multiplayer room, or a solo game starting.
+- **finishes** — a player finishing a multiplayer round, or a solo game finishing.
+- **rooms** — rooms created.
+
+`GET /api/stats` returns `{ plays, finishes, rooms }`, and the home page
+shows the totals under the title. Counters start at 0 when first deployed;
+plays before that aren't counted retroactively. Each count costs one extra
+Redis command on the event that triggers it.
+
 ## Deploy
 
 Deploy to Vercel (or any Next.js host). On Vercel:
