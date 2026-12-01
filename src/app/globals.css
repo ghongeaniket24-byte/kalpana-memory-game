@@ -80,24 +80,84 @@ input[type="text"]:focus { outline: none; border-color: #e9a319; }
   gap: 8px;
   margin: 12px 0;
 }
+/* 3D flip: the button is the stage, .card-inner rotates, front/back are the faces. */
 .card {
   aspect-ratio: 3 / 4;
   border: none;
   border-radius: 12px;
   padding: 0;
   cursor: pointer;
-  background: linear-gradient(145deg, #f2b63d, #dd8f0e);
+  background: transparent;
   box-shadow: 0 2px 6px rgba(122, 74, 8, 0.25);
+  perspective: 600px;
+  -webkit-tap-highlight-color: transparent;
+}
+.card-inner {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.45s cubic-bezier(0.2, 0.7, 0.3, 1.2);
+}
+.card.flipped .card-inner { transform: rotateY(180deg); }
+.card-face {
+  position: absolute;
+  inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
+  border-radius: 12px;
   overflow: hidden;
-  -webkit-tap-highlight-color: transparent;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
 }
-.card span { font-size: 30px; }
-.card img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.card.matched { box-shadow: 0 0 0 3px #2e9e5b; }
+.card-front {
+  background: linear-gradient(145deg, #f2b63d, #dd8f0e);
+  font-size: 30px;
+  color: #fff8e6;
+}
+.card-back { transform: rotateY(180deg); background: #fff; }
+.card-back img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.card.matched { box-shadow: 0 0 0 3px #2e9e5b; animation: matchPop 0.45s ease; }
 .card:disabled { cursor: default; }
+@keyframes matchPop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+/* Timer urgency: the .danger stat already turns red in the last 30s — pulse it. */
+.stat.danger { animation: urgentPulse 1s ease-in-out infinite; }
+@keyframes urgentPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(192, 57, 43, 0.45); }
+  50% { box-shadow: 0 0 0 7px rgba(192, 57, 43, 0); }
+}
+/* Win confetti: fixed overlay, pieces fall once and never block taps. */
+.confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 50; }
+.confetti i {
+  position: absolute;
+  top: -16px;
+  display: block;
+  animation-name: confettiFall;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+@keyframes confettiFall {
+  to { transform: translateY(110vh) rotate(720deg); }
+}
+/* Sound on/off toggle in the header. */
+.sound-toggle {
+  display: inline-block;
+  margin-top: 8px;
+  background: #fdf3da;
+  border: 1px solid #f0d9a8;
+  border-radius: 20px;
+  padding: 6px 14px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #7a4a08;
+  cursor: pointer;
+}
 .caption { text-align: center; min-height: 22px; font-size: 14px; color: #7a4a08; font-style: italic; }
 .lb { width: 100%; border-collapse: collapse; margin-top: 8px; }
 .lb th, .lb td { padding: 8px 6px; text-align: left; font-size: 15px; border-bottom: 1px solid #f0d9a8; }
@@ -155,6 +215,6 @@ input[type="text"]:focus { outline: none; border-color: #e9a319; }
 .error { color: #c0392b; font-size: 14px; margin-top: 8px; }
 @media (max-width: 380px) {
   header h1 { font-size: 24px; }
-  .card span { font-size: 24px; }
+  .card-front { font-size: 24px; }
   .wrap { padding: 12px 12px 40px; }
 }

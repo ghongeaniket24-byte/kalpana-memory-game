@@ -80,6 +80,22 @@ in production.
 Free-tier note: Upstash free caps at 10k commands/day. Polling is adaptive
 (5s at ≤20 players, up to 45s above 200) to stretch that budget.
 
+## Retro sound effects
+
+All sounds are synthesized in the browser with the Web Audio API
+(`src/lib/sound.ts`) — no audio files, no dependencies. Pure 8-bit /
+arcade character: square- and triangle-wave bleeps, coin-style chimes,
+ascending arpeggios:
+
+- **Tile flip** — short retro blip; **match** — two-note coin ding;
+  **mismatch** — low descending buzz; **round start** — rising jingle;
+  **win** — full ascending fanfare; **round end** — short descending
+  jingle; **last 10 seconds** — countdown ticks; **buttons** — tiny click.
+- A **Sound on/off** toggle sits under the title on both the home and
+  solo pages, persisted in localStorage, default on. Audio only starts
+  after your first tap (browser autoplay policy), so the game is silent
+  until you interact.
+
 ## Usage stats
 
 The game counts usage in the same Redis store (`kmg:stats:plays`,

@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PHOTOS, ROUND_LIMIT_MS, buildBoard, formatTime } from "../lib/game";
+import { sound } from "../lib/sound";
+import Confetti from "../lib/confetti";
 
 type RoomStatus = "lobby" | "playing" | "ended";
 interface Room {
@@ -44,6 +46,7 @@ const hostKey = (code: string) => `kmg-hostToken-${code}`;
 // (e.g. https://your-memory-game.vercel.app/) — join links and QR codes use it.
 const GAME_URL = "https://your-memory-game.vercel.app/";
 const joinUrlFor = (code: string) => `${GAME_URL}?room=${code}`;
+const GAME_NAME = "Memory Game";
 
 export default function Home() {
   const [name, setName] = useState("");
@@ -69,6 +72,8 @@ export default function Home() {
   const [roomMissing, setRoomMissing] = useState(false);
   const [creating, setCreating] = useState(false);
   const [stats, setStats] = useState<{ plays: number; finishes: number; rooms: number } | null>(null);
+  const [muted, setMuted] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
   const joinUrl = roomCode ? joinUrlFor(roomCode) : GAME_URL;
 
   // Usage totals for the header line — fetched once, best-effort.
@@ -96,11 +101,16 @@ export default function Home() {
   const timersRef = useRef<number[]>([]);
   // Round id whose final standings were already fetched (once per round).
   const endedFetchedRef = useRef("");
+  // Previous room status (for start/end jingles) + last ticked second.
+  const prevStatusRef = useRef<string | null>(null);
+  const lastTickRef = useRef(0);
 
   const roundId = room?.roundId ?? "";
   const board = useMemo(() => (room && room.status !== "lobby" && room.seed ? buildBoard(room.seed) : []), [room]);
 
   async function copyLink() {
+    sound.unlock();
+    sound.click();
     try {
       await navigator.clipboard.writeText(joinUrl);
     } catch {
@@ -158,6 +168,7 @@ export default function Home() {
   // On load: restore name/player id, and if the link carries ?room=CODE,
   // open that room (and restore this room's host token, if we hosted it).
   useEffect(() => {
+    setMuted(sound.isMuted());
     const savedName = localStorage.getItem(LS_NAME) || "";
     const savedPid = localStorage.getItem(LS_PID) || "";
     if (savedName) setName(savedName);
@@ -218,6 +229,7 @@ export default function Home() {
     setFinishedMs(null);
     submittedRef.current = false;
     autoEndPingedRef.current = false;
+    lastTickRef.current = 0;
     timersRef.current.forEach((t) => window.clearTimeout(t));
     timersRef.current = [];
   }, [roundId]);
@@ -245,6 +257,45 @@ export default function Home() {
 
   const myRank = useMemo(() => lb.find((e) => e.playerId === playerId)?.rank ?? null, [lb, playerId]);
 
+  // Clipboard write with a textarea fallback for older browsers.
+  async function copyText(text: string): Promise<boolean> {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+  }
+
+  function toggleSound() {
+    sound.unlock();
+    sound.setMuted(!muted);
+    setMuted(!muted);
+    if (muted) sound.click();
+  }
+
+  // "I finished in X moves, T — can you beat it?" line for sharing.
+  async function shareScore() {
+    sound.unlock();
+    sound.click();
+    const rank = myRank ? ` — I came #${myRank}` : "";
+    const text = `I finished ${GAME_NAME} in ${moves} moves, ${formatTime(finishedMs ?? elapsed)}${rank} — can you beat it? Play: ${GAME_URL}`;
+    if (await copyText(text)) {
+      setShareCopied(true);
+      window.setTimeout(() => setShareCopied(false), 2500);
+    }
+  }
+
   // ---- host lobby analytics (live from the player list) ----
   const lobbyStats = useMemo(() => {
     const now = Date.now();
@@ -258,6 +309,8 @@ export default function Home() {
 
   // ---- actions ----
   async function joinGame(codeOverride?: string) {
+    sound.unlock();
+    sound.click();
     const code = codeOverride ?? roomCode;
     const clean = name.trim();
     if (!clean) {
@@ -316,6 +369,8 @@ export default function Home() {
   // Create a brand-new game room and join it as host. Every new game starts
   // empty — no players from any other game carry over.
   async function createGame() {
+    sound.unlock();
+    sound.click();
     const clean = name.trim();
     if (!clean) {
       setError("Please enter your name first");
@@ -353,6 +408,8 @@ export default function Home() {
 
   // Join a room by its 6-letter code (from the home screen).
   function joinByCode() {
+    sound.unlock();
+    sound.click();
     const code = codeInput.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
     if (code.length !== 6) {
       setError("Enter the 6-letter game code");
@@ -378,6 +435,8 @@ export default function Home() {
   }
 
   async function hostAction(action: "start" | "end" | "lobby") {
+    sound.unlock();
+    sound.click();
     setBusy(true);
     setError("");
     try {
@@ -402,6 +461,8 @@ export default function Home() {
     if (flipped.includes(slot)) return;
     const photoIdx = board[slot];
     if (matched.has(photoIdx)) return;
+    sound.unlock();
+    sound.flip();
     const next = [...flipped, slot];
     setFlipped(next);
     if (next.length === 2) {
@@ -412,10 +473,15 @@ export default function Home() {
         const nm = new Set(matched);
         nm.add(board[a]);
         setMatched(nm);
+        sound.match();
         setCaption(PHOTOS[board[a]].caption);
         setFlipped([]);
-        if (nm.size === 8) submitScore(pairMoves);
+        if (nm.size === 8) {
+          sound.win();
+          submitScore(pairMoves);
+        }
       } else {
+        sound.mismatch();
         setLock(true);
         const t = window.setTimeout(() => {
           setFlipped([]);
@@ -447,6 +513,8 @@ export default function Home() {
   // the home screen, where you can create or join a different game. Your
   // name stays saved so the next game prefills it.
   async function leave() {
+    sound.unlock();
+    sound.click();
     if (playerId && roomCode) {
       try {
         await fetch("/api/leave", {
@@ -483,6 +551,24 @@ export default function Home() {
     finishedSelf && finishedMs !== null ? "your time" : playing ? "left" : "time's up";
   const timeUrgent = playing && !finishedSelf && timeLeftMs <= 30_000;
 
+  // Retro jingles on round start / round end (driven by the room poll).
+  useEffect(() => {
+    const s = room?.status ?? null;
+    if (s === "playing" && prevStatusRef.current !== "playing") sound.start();
+    if (s === "ended" && prevStatusRef.current === "playing") sound.roundEnd();
+    prevStatusRef.current = s;
+  }, [room?.status]);
+
+  // Countdown tick in the last 10 seconds of a round.
+  useEffect(() => {
+    if (!playing || finishedSelf || timeLeftMs > 10_000 || timeLeftMs <= 0) return;
+    const s = Math.ceil(timeLeftMs / 1000);
+    if (s !== lastTickRef.current) {
+      lastTickRef.current = s;
+      sound.tick();
+    }
+  }, [elapsed, playing, finishedSelf, timeLeftMs]);
+
   return (
     <div className="wrap">
       <header>
@@ -495,6 +581,9 @@ export default function Home() {
             {stats.rooms} {stats.rooms === 1 ? "game" : "games"} hosted
           </p>
         )}
+        <button className="sound-toggle" onClick={toggleSound}>
+          {muted ? "🔇 Sound off" : "🔊 Sound on"}
+        </button>
       </header>
 
       {!roomCode && !joined && (
@@ -569,7 +658,7 @@ export default function Home() {
             {busy ? "Joining…" : "Join the game"}
           </button>
           <button className="btn btn-ghost" onClick={() => setWantHost((v) => !v)}>
-            {wantHost ? "✓ I am the host (Aniket)" : "I'm the host"}
+            {wantHost ? "✓ I am the host" : "I'm the host"}
           </button>
           <button className="btn btn-ghost" onClick={leave}>
             ← Back to all games
@@ -691,17 +780,22 @@ export default function Home() {
 
           {finishedSelf && playing && (
             <div className="card-panel center">
+              <Confetti />
               <div className="big-emoji">🎉</div>
               <h2>You finished!</h2>
               <p className="muted">
                 {moves} moves in {formatTime(finishedMs ?? elapsed)}
                 {myRank ? ` — you are #${myRank} on the leaderboard right now.` : "."}
               </p>
+              <button className="btn btn-ghost" onClick={shareScore}>
+                {shareCopied ? "✓ Score copied!" : "📣 Share my score"}
+              </button>
             </div>
           )}
 
           {room.status === "ended" && (
             <div className="card-panel center">
+              <Confetti />
               <div className="big-emoji">🏆</div>
               <h2>Round over — here are the winners!</h2>
               {lb.length > 0 ? (
@@ -737,6 +831,11 @@ export default function Home() {
               ) : (
                 <p className="muted">Nobody finished this round.</p>
               )}
+              {finishedSelf && (
+                <button className="btn btn-ghost" onClick={shareScore}>
+                  {shareCopied ? "✓ Score copied!" : "📣 Share my score"}
+                </button>
+              )}
             </div>
           )}
 
@@ -746,16 +845,17 @@ export default function Home() {
               return (
                 <button
                   key={slot}
-                  className={`card${matched.has(photoIdx) ? " matched" : ""}`}
+                  className={`card${matched.has(photoIdx) ? " matched" : ""}${isFlipped ? " flipped" : ""}`}
                   onClick={() => flipCard(slot)}
                   disabled={!playing || finishedSelf}
                   aria-label={isFlipped ? PHOTOS[photoIdx].caption : "Hidden card"}
                 >
-                  {isFlipped ? (
-                    <img src={PHOTOS[photoIdx].src} alt={PHOTOS[photoIdx].caption} />
-                  ) : (
-                    <span>❀</span>
-                  )}
+                  <span className="card-inner">
+                    <span className="card-face card-front">❀</span>
+                    <span className="card-face card-back">
+                      <img src={PHOTOS[photoIdx].src} alt={PHOTOS[photoIdx].caption} />
+                    </span>
+                  </span>
                 </button>
               );
             })}

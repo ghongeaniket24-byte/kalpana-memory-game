@@ -2,12 +2,17 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PHOTOS, PAIRS_PER_ROUND, buildBoard, formatTime } from "../../lib/game";
+import { sound } from "../../lib/sound";
+import Confetti from "../../lib/confetti";
 
 // Solo mode: one player, one board, against the clock. Each new game draws
 // a different 8 photos from the whole pool, so repeat plays never repeat.
 // Best scores live on this device only, under the same key the old solo
 // game used, so earlier solo scores carry over.
 const STORAGE_KEY = "memory-game-scores";
+// TODO: after deploying your own copy, set this to your deployment URL.
+const GAME_URL = "https://your-memory-game.vercel.app/";
+const GAME_NAME = "Memory Game";
 
 interface Score {
   moves: number;
@@ -67,6 +72,8 @@ export default function Solo() {
   const [scores, setScores] = useState<Score[]>([]);
   const [showScores, setShowScores] = useState(false);
   const [clearArmed, setClearArmed] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
   const timersRef = useRef<number[]>([]);
 
   const board = useMemo(() => buildBoard(seed), [seed]);
@@ -75,6 +82,7 @@ export default function Solo() {
 
   useEffect(() => {
     setScores(loadScores());
+    setMuted(sound.isMuted());
     reportStat("solo_start");
     // Preload the pool so flips never wait on the network.
     PHOTOS.forEach((p) => {
@@ -91,6 +99,9 @@ export default function Solo() {
   }, [timerStarted, finished]);
 
   function newGame() {
+    sound.unlock();
+    sound.click();
+    sound.start();
     timersRef.current.forEach((t) => window.clearTimeout(t));
     timersRef.current = [];
     setFlipped([]);
@@ -103,6 +114,43 @@ export default function Solo() {
     setFinished(false);
     setSeed(randomSeed());
     reportStat("solo_start");
+  }
+
+  // Clipboard write with a textarea fallback for older browsers.
+  async function copyText(text: string): Promise<boolean> {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+  }
+
+  function toggleSound() {
+    sound.unlock();
+    sound.setMuted(!muted);
+    setMuted(!muted);
+    if (muted) sound.click();
+  }
+
+  async function shareScore() {
+    sound.unlock();
+    sound.click();
+    const text = `I finished ${GAME_NAME} (solo) in ${moves} moves, ${formatTime(seconds * 1000)} — can you beat it? Play: ${GAME_URL}`;
+    if (await copyText(text)) {
+      setShareCopied(true);
+      window.setTimeout(() => setShareCopied(false), 2500);
+    }
   }
 
   function recordScore(finalMoves: number, finalSeconds: number) {
@@ -121,6 +169,8 @@ export default function Solo() {
     if (flipped.includes(slot)) return;
     const photoIdx = board[slot];
     if (matched.has(photoIdx)) return;
+    sound.unlock();
+    sound.flip();
     if (!timerStarted) setTimerStarted(true);
     const next = [...flipped, slot];
     setFlipped(next);
@@ -132,14 +182,17 @@ export default function Solo() {
         const nm = new Set(matched);
         nm.add(board[a]);
         setMatched(nm);
+        sound.match();
         setCaption(PHOTOS[board[a]].caption);
         setFlipped([]);
         if (nm.size === PAIRS_PER_ROUND) {
           setFinished(true);
+          sound.win();
           recordScore(pairMoves, seconds);
           reportStat("solo_finish");
         }
       } else {
+        sound.mismatch();
         setLock(true);
         const t = window.setTimeout(() => {
           setFlipped([]);
@@ -171,6 +224,9 @@ export default function Solo() {
         <div className="flower">🌼</div>
         <h1>Memory Game</h1>
         <p>Solo mode • Play on your own, against the clock</p>
+        <button className="sound-toggle" onClick={toggleSound}>
+          {muted ? "🔇 Sound off" : "🔊 Sound on"}
+        </button>
       </header>
 
       <div className="card-panel center">
@@ -210,6 +266,7 @@ export default function Solo() {
 
       {finished && (
         <div className="card-panel center">
+          <Confetti />
           <div className="big-emoji">🎉</div>
           <h2>You finished!</h2>
           <p className="muted">
@@ -220,6 +277,9 @@ export default function Solo() {
           </p>
           <button className="btn btn-primary" onClick={newGame}>
             ↻ Play again — new photos
+          </button>
+          <button className="btn btn-ghost" onClick={shareScore}>
+            {shareCopied ? "✓ Score copied!" : "📣 Share my score"}
           </button>
           <button className="btn btn-ghost" onClick={() => setShowScores((v) => !v)}>
             {showScores ? "Hide my scores" : "My scores"}
@@ -233,16 +293,17 @@ export default function Solo() {
           return (
             <button
               key={slot}
-              className={`card${matched.has(photoIdx) ? " matched" : ""}`}
+              className={`card${matched.has(photoIdx) ? " matched" : ""}${isFlipped ? " flipped" : ""}`}
               onClick={() => flipCard(slot)}
               disabled={finished}
               aria-label={isFlipped ? PHOTOS[photoIdx].caption : "Hidden card"}
             >
-              {isFlipped ? (
-                <img src={PHOTOS[photoIdx].src} alt={PHOTOS[photoIdx].caption} />
-              ) : (
-                <span>❀</span>
-              )}
+              <span className="card-inner">
+                <span className="card-face card-front">❀</span>
+                <span className="card-face card-back">
+                  <img src={PHOTOS[photoIdx].src} alt={PHOTOS[photoIdx].caption} />
+                </span>
+              </span>
             </button>
           );
         })}
