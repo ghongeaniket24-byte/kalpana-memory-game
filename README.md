@@ -1,16 +1,40 @@
 # Memory Game — Live (solo + multiplayer)
 
-A live multiplayer memory game with two modes, built with Next.js 14 + React.
+A live multiplayer memory game you can host for a crowd. Play solo against the clock, or create a room — every player gets the same board, a live leaderboard, and a top-3 podium when the round ends. Retro 8-bit sounds, no audio files. Built with Next.js + Upstash Redis.
 
-**Solo mode** (`/solo`): just you, the board, and the clock — every new game draws
-a different 8 photos from the whole pool, and your best scores stay on your device
-(localStorage).
+**Solo mode** (`/solo`): just you, the board, and the clock — every new game draws a different 8 photos from the whole pool, and your best scores stay on your device (localStorage).
 
-**Multiplayer mode:** anyone can host their own game: each game is an independent
-room with its own 6-letter code, host, players, rounds and leaderboard. A round has
-a 16-card board (8 photo pairs), live leaderboard, top-3 podium, and ends on its own
-after 4 minutes. The photo pool holds **123 pictures**; each round draws a different
-8 from the pool, seeded by the round, so repeat players can't memorize the pictures.
+**Multiplayer mode:** anyone can host their own game. Each game is an independent room with its own 6-letter code, host, players, rounds, and leaderboard. A round has a 16-card board (8 photo pairs), live leaderboard, top-3 podium, and ends on its own after 4 minutes. The photo pool holds **123 pictures**; each round draws a different 8 from the pool, seeded by the round, so repeat players can't memorize the pictures.
+
+## Features
+
+- **Two modes** — solo (no time limit, scores on-device) and multiplayer (per-room codes, 4-minute rounds).
+- **Rooms** — every game is independent: its own 6-letter code, share link, and QR code. No players carry over between games.
+- **Live leaderboard + podium** — fewest moves wins; fastest time breaks ties. Top-3 podium at the end of a round.
+- **Host lobby** — live join stats, player list with join times, share box with QR code, and round controls.
+- **Retro sounds** — 8-bit bleeps and fanfares synthesized in the browser with the Web Audio API. No audio files, no dependencies. Sound on/off toggle, persisted.
+- **Usage stats** — plays, finishes, and rooms counted in Redis and shown on the home page (`GET /api/stats`).
+- **Swap in your own photos** — replace the placeholder pool with your own images in one array (`src/lib/game.ts`).
+
+## Run locally
+
+```bash
+npm install
+npm run dev     # http://localhost:3000
+```
+
+Local dev uses the in-memory store (single process), so one browser tab can host and others can join from the same machine.
+
+## Deploy
+
+Deploy to Vercel (or any Next.js host). On Vercel:
+
+```bash
+npm install
+npx vercel --prod
+```
+
+Then set `KV_REST_API_URL` and `KV_REST_API_TOKEN` in the project settings (Production) and redeploy. Also update `GAME_URL` in `src/app/page.tsx` to your own deployment URL so share links and QR codes point at your deployment.
 
 ## How it works
 
@@ -109,29 +133,6 @@ The game counts usage in the same Redis store (`kmg:stats:plays`,
 shows the totals under the title. Counters start at 0 when first deployed;
 plays before that aren't counted retroactively. Each count costs one extra
 Redis command on the event that triggers it.
-
-## Deploy
-
-Deploy to Vercel (or any Next.js host). On Vercel:
-
-```bash
-npm install
-npx vercel --prod
-```
-
-Then set `KV_REST_API_URL` and `KV_REST_API_TOKEN` in the project settings
-(Production) and redeploy. Also update `GAME_URL` in `src/app/page.tsx` to your
-own deployment URL so share links and QR codes point at your deployment.
-
-## Run locally
-
-```bash
-npm install
-npm run dev     # http://localhost:3000
-```
-
-Local dev uses the in-memory store (single process), so one browser tab can host
-and others can join from the same machine.
 
 ## Load notes
 
